@@ -1,0 +1,33 @@
+name: Refresh profile
+
+on:
+  schedule:
+    - cron: "17 20 * * *" # 01:47 in India
+  workflow_dispatch:
+  pull_request: # builds only, to prove the images can still be made
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-${{ github.ref }}
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Draw the images
+        run: python3 scripts/build_profile.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Save changes
+        if: github.event_name != 'pull_request'
+        run: |
+          git add README.md assets
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Refresh profile images"
+          git push
