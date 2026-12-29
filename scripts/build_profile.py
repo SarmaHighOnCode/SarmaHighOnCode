@@ -18,7 +18,17 @@ from urllib.parse import quote
 USER = "SarmaHighOnCode"
 NAME = "Prajnadeep Sarma"
 MIN_STARS = 100  # projects smaller than this get no pin
-MAX_SIGNS = 8
+STAR_SIGNS = 4  # the most starred projects come first
+COMPANY_SIGNS = 4  # then the best known companies, in this order
+COMPANIES = (
+    ("google-deepmind", "deepmind"),
+    ("nvidia", "nvidia-nemo", "nvlabs", "rapidsai"),
+    ("microsoft", "azure"),
+    ("aws", "awslabs", "amzn", "amazon-science", "aws-samples"),
+    ("google", "google-research"),
+    ("intel",),
+    ("uber",),
+)
 ROOT = Path(__file__).resolve().parent.parent
 
 SANS = "-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"
@@ -66,8 +76,13 @@ def fetch(token):
     return reply["data"]
 
 
+def company_rank(name):
+    owner = name.split("/")[0].lower()
+    return next((rank for rank, owners in enumerate(COMPANIES) if owner in owners), len(COMPANIES))
+
+
 def top_projects(nodes):
-    """Projects that merged a pull request, most starred first."""
+    """Projects that merged a pull request: the most starred, then the best known companies."""
     projects = {}
     for node in nodes:
         repo = node["repository"]
@@ -76,7 +91,9 @@ def top_projects(nodes):
         project = projects.setdefault(repo["nameWithOwner"], dict(
             name=repo["nameWithOwner"], stars=repo["stargazerCount"], days=[]))
         project["days"].append(node["mergedAt"][:10])
-    return sorted(projects.values(), key=lambda p: -p["stars"])[:MAX_SIGNS]
+    by_stars = sorted(projects.values(), key=lambda p: -p["stars"])
+    others = sorted(by_stars[STAR_SIGNS:], key=lambda p: company_rank(p["name"]))  # keeps star order within a company
+    return by_stars[:STAR_SIGNS] + others[:COMPANY_SIGNS]
 
 
 # ---------------------------------------------------------------- drawing helpers
@@ -205,7 +222,7 @@ def traffic(c, weeks):
 
 
 def signs(c, projects, places):
-    """One sign per project, most starred first, with a pin on each merge day."""
+    """One sign per project, in the order of top_projects, with a pin on each merge day."""
     if not projects:
         return ""
     pins = {}
