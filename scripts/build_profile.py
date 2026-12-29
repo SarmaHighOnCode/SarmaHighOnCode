@@ -18,7 +18,17 @@ from urllib.parse import quote
 USER = "SarmaHighOnCode"
 NAME = "Prajnadeep Sarma"
 MIN_STARS = 100  # projects smaller than this get no pin
-MAX_SIGNS = 6
+STAR_SIGNS = 4  # the most starred projects come first
+COMPANY_SIGNS = 4  # then the best known companies, in this order
+COMPANIES = (
+    ("google-deepmind", "deepmind"),
+    ("nvidia", "nvidia-nemo", "nvlabs", "rapidsai"),
+    ("microsoft", "azure"),
+    ("aws", "awslabs", "amzn", "amazon-science", "aws-samples"),
+    ("google", "google-research"),
+    ("intel",),
+    ("uber",),
+)
 ROOT = Path(__file__).resolve().parent.parent
 
 SANS = "-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"
@@ -66,8 +76,13 @@ def fetch(token):
     return reply["data"]
 
 
+def company_rank(name):
+    owner = name.split("/")[0].lower()
+    return next((rank for rank, owners in enumerate(COMPANIES) if owner in owners), len(COMPANIES))
+
+
 def top_projects(nodes):
-    """Projects that merged a pull request, most starred first."""
+    """Projects that merged a pull request: the most starred, then the best known companies."""
     projects = {}
     for node in nodes:
         repo = node["repository"]
@@ -76,7 +91,9 @@ def top_projects(nodes):
         project = projects.setdefault(repo["nameWithOwner"], dict(
             name=repo["nameWithOwner"], stars=repo["stargazerCount"], days=[]))
         project["days"].append(node["mergedAt"][:10])
-    return sorted(projects.values(), key=lambda p: -p["stars"])[:MAX_SIGNS]
+    by_stars = sorted(projects.values(), key=lambda p: -p["stars"])
+    others = sorted(by_stars[STAR_SIGNS:], key=lambda p: company_rank(p["name"]))  # keeps star order within a company
+    return by_stars[:STAR_SIGNS] + others[:COMPANY_SIGNS]
 
 
 # ---------------------------------------------------------------- drawing helpers
@@ -110,6 +127,7 @@ def day_month(iso):
 CITY_W, CITY_H = 846, 590
 TILE_W, TILE_H = 13.0, 6.2
 SIGN_RIGHT = 790
+SIGN_ROW = 25  # pixels from one sign to the next
 
 CITY_CSS = (
     "@keyframes g{from{transform:scaleY(.01)}}.g{animation:g 1.1s cubic-bezier(.2,1.2,.4,1) both}"
@@ -204,7 +222,7 @@ def traffic(c, weeks):
 
 
 def signs(c, projects, places):
-    """One sign per project, most starred first, with a pin on each merge day."""
+    """One sign per project, in the order of top_projects, with a pin on each merge day."""
     if not projects:
         return ""
     pins = {}
@@ -217,7 +235,7 @@ def signs(c, projects, places):
     heading = "OSS · merged pull requests"
     width = len(heading) * 6.95 + 20
     board_left = SIGN_RIGHT - width
-    board_bottom = 117 + (len(projects) - 1) * 27 + 11
+    board_bottom = 117 + (len(projects) - 1) * SIGN_ROW + 11
     ordered = sorted(pins.items(), key=lambda pin: pin[1][0])
     for i, (day, (px, py)) in enumerate(ordered):
         if board_left + 6 < px < SIGN_RIGHT - 6 and py - 20 > board_bottom:
@@ -231,7 +249,7 @@ def signs(c, projects, places):
                + text(SIGN_RIGHT - width / 2, 92, heading, 12, c["sky"], MONO, ' font-weight="700" text-anchor="middle"')
                + "</g>")
     for i, project in enumerate(projects):
-        y = 117 + i * 27
+        y = 117 + i * SIGN_ROW
         latest = max(project["days"])
         when = day_month(latest) if latest in places else latest[:4]  # older than the city: year only
         merges = len(project["days"])
@@ -277,6 +295,7 @@ def city(c, calendar, projects):
     bx, by, count = places[best["date"]]
     merged = {day for project in projects for day in project["days"]}
     lx, ly = iso(bx + 0.5, by + 0.5, height(bx, by, count))
+    behind_signs = lx > 460 and ly - 36 < 128 + (len(projects) - 1) * SIGN_ROW
     out.append(
         f'<g stroke="{c["sky"]}" stroke-width="6" stroke-linejoin="round" paint-order="stroke">'
         + text(28, 58, NAME, 38, c["fg"], SANS, ' font-weight="600" letter-spacing="-1"')
@@ -285,7 +304,8 @@ def city(c, calendar, projects):
         + text(28, 548, f'{calendar["totalContributions"]:,} contributions in a year. Every building is one day.', 14, c["fg"])
         + (text(28, 568, "Pins mark the days OSS projects merged my code.", 14, c["mut"]) if projects else "")
         + (text(lx, ly - 25, f'{day_month(best["date"])}: {count}', 11, c["mut"], MONO, ' text-anchor="middle"')
-           if best["date"] not in merged and (ly > 140 or lx > 400) else "")  # no room beside a pin or the title
+           if best["date"] not in merged and not behind_signs and (ly > 140 or lx > 400)
+           else "")  # no room beside a pin, a sign or the title
         + "</g>")
     return svg(CITY_W, CITY_H, city_label(projects), CITY_CSS, "".join(out))
 
