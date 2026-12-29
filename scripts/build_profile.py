@@ -18,7 +18,7 @@ from urllib.parse import quote
 USER = "SarmaHighOnCode"
 NAME = "Prajnadeep Sarma"
 MIN_STARS = 100  # projects smaller than this get no pin
-MAX_SIGNS = 6
+MAX_SIGNS = 8
 ROOT = Path(__file__).resolve().parent.parent
 
 SANS = "-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"
@@ -110,6 +110,7 @@ def day_month(iso):
 CITY_W, CITY_H = 846, 590
 TILE_W, TILE_H = 13.0, 6.2
 SIGN_RIGHT = 790
+SIGN_ROW = 25  # pixels from one sign to the next
 
 CITY_CSS = (
     "@keyframes g{from{transform:scaleY(.01)}}.g{animation:g 1.1s cubic-bezier(.2,1.2,.4,1) both}"
@@ -217,7 +218,7 @@ def signs(c, projects, places):
     heading = "OSS · merged pull requests"
     width = len(heading) * 6.95 + 20
     board_left = SIGN_RIGHT - width
-    board_bottom = 117 + (len(projects) - 1) * 27 + 11
+    board_bottom = 117 + (len(projects) - 1) * SIGN_ROW + 11
     ordered = sorted(pins.items(), key=lambda pin: pin[1][0])
     for i, (day, (px, py)) in enumerate(ordered):
         if board_left + 6 < px < SIGN_RIGHT - 6 and py - 20 > board_bottom:
@@ -231,7 +232,7 @@ def signs(c, projects, places):
                + text(SIGN_RIGHT - width / 2, 92, heading, 12, c["sky"], MONO, ' font-weight="700" text-anchor="middle"')
                + "</g>")
     for i, project in enumerate(projects):
-        y = 117 + i * 27
+        y = 117 + i * SIGN_ROW
         latest = max(project["days"])
         when = day_month(latest) if latest in places else latest[:4]  # older than the city: year only
         merges = len(project["days"])
@@ -277,6 +278,7 @@ def city(c, calendar, projects):
     bx, by, count = places[best["date"]]
     merged = {day for project in projects for day in project["days"]}
     lx, ly = iso(bx + 0.5, by + 0.5, height(bx, by, count))
+    behind_signs = lx > 460 and ly - 36 < 128 + (len(projects) - 1) * SIGN_ROW
     out.append(
         f'<g stroke="{c["sky"]}" stroke-width="6" stroke-linejoin="round" paint-order="stroke">'
         + text(28, 58, NAME, 38, c["fg"], SANS, ' font-weight="600" letter-spacing="-1"')
@@ -285,7 +287,8 @@ def city(c, calendar, projects):
         + text(28, 548, f'{calendar["totalContributions"]:,} contributions in a year. Every building is one day.', 14, c["fg"])
         + (text(28, 568, "Pins mark the days OSS projects merged my code.", 14, c["mut"]) if projects else "")
         + (text(lx, ly - 25, f'{day_month(best["date"])}: {count}', 11, c["mut"], MONO, ' text-anchor="middle"')
-           if best["date"] not in merged and (ly > 140 or lx > 400) else "")  # no room beside a pin or the title
+           if best["date"] not in merged and not behind_signs and (ly > 140 or lx > 400)
+           else "")  # no room beside a pin, a sign or the title
         + "</g>")
     return svg(CITY_W, CITY_H, city_label(projects), CITY_CSS, "".join(out))
 
