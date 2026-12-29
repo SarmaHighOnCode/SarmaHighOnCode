@@ -2,7 +2,7 @@ name: Refresh profile
 
 on:
   schedule:
-    - cron: "17 20 * * *" # 01:47 in India
+    - cron: "17 * * * *" # every hour, at minute 17
   workflow_dispatch:
   pull_request: # builds only, to prove the images can still be made
 
